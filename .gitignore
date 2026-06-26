@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.venv/
+venv/
+node_modules/
+dist/
+build/
+.DS_Store
+*.log
+.idea/
+.vscode/
+devops/k8s/local/base/secrets.yaml
+infra/terraform/.terraform/

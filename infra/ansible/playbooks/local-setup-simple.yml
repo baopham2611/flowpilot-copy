@@ -1,0 +1,157 @@
+---
+# Simplified Local Setup - Installs tools without sudo
+# Run: ansible-playbook playbooks/local-setup-simple.yml
+
+- name: Configure Local Development Environment (No Sudo Required)
+  hosts: localhost
+  connection: local
+  gather_facts: yes
+
+  vars:
+    local_bin_path: "{{ ansible_env.HOME }}/.local/bin"
+
+  tasks:
+    - name: Ensure local bin directory exists
+      file:
+        path: "{{ local_bin_path }}"
+        state: directory
+        mode: '0755'
+
+    # ============================================================================
+    # Check Installed Tools
+    # ============================================================================
+
+    - name: Check if Docker is installed
+      command: docker --version
+      register: docker_check
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Check if kubectl is installed
+      command: kubectl version --client
+      register: kubectl_check
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Check if minikube is installed
+      command: minikube version
+      register: minikube_check
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Check if helm is installed
+      command: helm version
+      register: helm_check
+      ignore_errors: yes
+      changed_when: false
+
+    # ============================================================================
+    # Install kubectl (no sudo needed)
+    # ============================================================================
+
+    - name: Download kubectl
+      get_url:
+        url: "https://dl.k8s.io/release/v1.28.0/bin/linux/amd64/kubectl"
+        dest: "{{ local_bin_path }}/kubectl"
+        mode: '0755'
+      when: kubectl_check.rc != 0
+
+    # ============================================================================
+    # Install minikube (no sudo needed)
+    # ============================================================================
+
+    - name: Download minikube
+      get_url:
+        url: "https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64"
+        dest: "{{ local_bin_path }}/minikube"
+        mode: '0755'
+      when: minikube_check.rc != 0
+
+    # ============================================================================
+    # Install Helm (no sudo needed)
+    # ============================================================================
+
+    - name: Download Helm install script
+      get_url:
+        url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+        dest: /tmp/get-helm-3.sh
+        mode: '0755'
+      when: helm_check.rc != 0
+
+    - name: Install Helm to local bin
+      shell: |
+        export HELM_INSTALL_DIR="{{ local_bin_path }}"
+        /tmp/get-helm-3.sh --no-sudo
+      args:
+        creates: "{{ local_bin_path }}/helm"
+      when: helm_check.rc != 0
+
+    # ============================================================================
+    # Shell Configuration
+    # ============================================================================
+
+    - name: Detect shell
+      set_fact:
+        shell_rc_file: "{{ ansible_env.HOME }}/.{{ 'zshrc' if ansible_env.SHELL is search('zsh') else 'bashrc' }}"
+
+    - name: Add local bin to PATH
+      lineinfile:
+        path: "{{ shell_rc_file }}"
+        line: 'export PATH="{{ local_bin_path }}:$PATH"'
+        create: yes
+        state: present
+
+    - name: Create FlowPilot aliases
+      blockinfile:
+        path: "{{ shell_rc_file }}"
+        marker: "# {mark} FlowPilot aliases"
+        block: |
+          # FlowPilot development aliases
+          alias fp-start='cd ~/fsoft/Projects/flowpilot-copy && make docker-up'
+          alias fp-stop='cd ~/fsoft/Projects/flowpilot-copy && make docker-down'
+          alias fp-logs='cd ~/fsoft/Projects/flowpilot-copy && make docker-logs'
+          alias fp-status='cd ~/fsoft/Projects/flowpilot-copy && make local-status'
+
+          # Kubernetes aliases
+          alias k='kubectl'
+          alias kgp='kubectl get pods'
+          alias kgs='kubectl get svc'
+          alias fpk='kubectl -n flowpilot-dev'
+
+    - name: Enable kubectl autocompletion
+      lineinfile:
+        path: "{{ shell_rc_file }}"
+        line: "{{ 'source <(kubectl completion zsh)' if ansible_env.SHELL is search('zsh') else 'source <(kubectl completion bash)' }}"
+        create: yes
+        state: present
+      when: kubectl_check.rc == 0 or kubectl_check.rc != 0
+
+    # ============================================================================
+    # Summary
+    # ============================================================================
+
+    - name: Display completion summary
+      debug:
+        msg: |
+
+          ✅ Setup complete!
+
+          Tools installed to {{ local_bin_path }}/:
+            - kubectl: {{ 'Already installed' if kubectl_check.rc == 0 else 'Installed' }}
+            - minikube: {{ 'Already installed' if minikube_check.rc == 0 else 'Installed' }}
+            - helm: {{ 'Already installed' if helm_check.rc == 0 else 'Installed' }}
+            - Docker: {{ 'Found' if docker_check.rc == 0 else 'Please install Docker Desktop manually' }}
+
+          ⚠️  Docker Desktop must be installed manually:
+             https://docs.docker.com/desktop/
+
+          Next steps:
+            1. Restart shell: source {{ shell_rc_file }}
+            2. Verify: kubectl version --client
+            3. Verify: minikube version
+            4. Verify: helm version
+            5. Start FlowPilot: fp-start
+
+          Useful aliases added:
+            - fp-start, fp-stop, fp-logs, fp-status
+            - k (kubectl), kgp (get pods), fpk (flowpilot namespace)

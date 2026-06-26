@@ -1,0 +1,76 @@
+---
+# Docker role - install and configure Docker (if not using containerd only)
+
+- name: Remove old Docker versions
+  yum:
+    name:
+      - docker
+      - docker-client
+      - docker-client-latest
+      - docker-common
+      - docker-latest
+      - docker-latest-logrotate
+      - docker-logrotate
+      - docker-engine
+    state: absent
+
+- name: Install Docker repository
+  yum:
+    name: yum-utils
+    state: present
+
+- name: Add Docker repository
+  command: yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+  args:
+    creates: /etc/yum.repos.d/docker-ce.repo
+
+- name: Install Docker
+  yum:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+
+- name: Create Docker daemon configuration
+  copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "100m",
+          "max-file": "3"
+        },
+        "exec-opts": ["native.cgroupdriver=systemd"],
+        "storage-driver": "overlay2"
+      }
+    mode: '0644'
+  notify: restart docker
+
+- name: Create Docker service directory
+  file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: '0755'
+
+- name: Start and enable Docker
+  systemd:
+    name: docker
+    state: started
+    enabled: yes
+    daemon_reload: yes
+
+- name: Add app user to docker group
+  user:
+    name: app
+    groups: docker
+    append: yes
+
+handlers:
+  - name: restart docker
+    systemd:
+      name: docker
+      state: restarted
+      daemon_reload: yes

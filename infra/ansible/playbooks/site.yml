@@ -1,0 +1,21 @@
+---
+# Main site playbook - configures all nodes
+- name: Configure all FlowPilot infrastructure nodes
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  roles:
+    - role: common
+      tags: ['common', 'base']
+
+    - role: docker
+      tags: ['docker', 'container']
+      when: "'eks_nodes' in group_names or 'worker_nodes' in group_names"
+
+    - role: k8s-node
+      tags: ['k8s', 'kubernetes']
+      when: "'eks_nodes' in group_names or 'worker_nodes' in group_names"
+
+    - role: monitoring
+      tags: ['monitoring', 'observability']

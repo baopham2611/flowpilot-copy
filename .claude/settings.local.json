@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p .archive/cloud-infrastructure)",
+      "Bash(mv infra/terraform/modules infra/terraform/environments .archive/cloud-infrastructure/)",
+      "Bash(mv infra/ansible/inventories/prod infra/ansible/inventories/staging .archive/cloud-infrastructure/)"
+    ]
+  }
+}

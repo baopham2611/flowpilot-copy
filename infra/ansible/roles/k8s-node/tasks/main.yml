@@ -1,0 +1,79 @@
+---
+# Kubernetes node role - additional configuration for EKS nodes
+
+- name: Load kernel modules for Kubernetes
+  modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - overlay
+    - br_netfilter
+
+- name: Persist kernel modules
+  copy:
+    dest: /etc/modules-load.d/kubernetes.conf
+    content: |
+      overlay
+      br_netfilter
+    mode: '0644'
+
+- name: Install AWS CLI
+  shell: |
+    curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip"
+    unzip -o /tmp/awscliv2.zip -d /tmp
+    /tmp/aws/install --update
+    rm -rf /tmp/awscliv2.zip /tmp/aws
+  args:
+    creates: /usr/local/bin/aws
+
+- name: Install kubectl
+  get_url:
+    url: "https://dl.k8s.io/release/v1.28.0/bin/linux/amd64/kubectl"
+    dest: /usr/local/bin/kubectl
+    mode: '0755'
+
+- name: Install kubelet systemd drop-in for CPU management
+  copy:
+    dest: /etc/systemd/system/kubelet.service.d/11-cpu-manager.conf
+    content: |
+      [Service]
+      Environment="KUBELET_EXTRA_ARGS=--cpu-manager-policy=static --kube-reserved=cpu=500m,memory=1Gi --system-reserved=cpu=500m,memory=1Gi"
+    mode: '0644'
+  when: node_role == 'worker'
+  notify: restart kubelet
+
+- name: Configure kubelet for worker nodes with taints
+  copy:
+    dest: /etc/systemd/system/kubelet.service.d/12-taints.conf
+    content: |
+      [Service]
+      Environment="KUBELET_EXTRA_ARGS=--register-with-taints=workload=worker:NoSchedule"
+    mode: '0644'
+  when: node_role == 'worker'
+  notify: restart kubelet
+
+- name: Install AWS SSM agent for remote access
+  yum:
+    name: amazon-ssm-agent
+    state: present
+
+- name: Start and enable SSM agent
+  systemd:
+    name: amazon-ssm-agent
+    state: started
+    enabled: yes
+
+- name: Create kubectl config directory
+  file:
+    path: /home/ec2-user/.kube
+    state: directory
+    owner: ec2-user
+    group: ec2-user
+    mode: '0755'
+
+handlers:
+  - name: restart kubelet
+    systemd:
+      name: kubelet
+      state: restarted
+      daemon_reload: yes

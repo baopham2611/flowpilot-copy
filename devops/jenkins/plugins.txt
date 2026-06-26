@@ -1,0 +1,6 @@
+kubernetes:latest
+docker-workflow:latest
+git:latest
+workflow-aggregator:latest
+credentials-binding:latest
+blueocean:latest

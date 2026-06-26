@@ -1,0 +1,18 @@
+# Production Environment Variables
+# Copy this file to terraform.tfvars and customize
+
+aws_region = "us-east-1"
+
+# Network Configuration
+vpc_cidr             = "10.0.0.0/16"
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]
+private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24", "10.0.13.0/24"]
+database_subnet_cidrs = ["10.0.21.0/24", "10.0.22.0/24", "10.0.23.0/24"]
+
+# EKS Configuration
+kubernetes_version = "1.28"
+eks_enable_public_access = true
+eks_public_access_cidrs = ["YOUR_OFFICE_IP/32", "YOUR_VPN_IP/32"]  # Restrict to your IPs
+
+# Redis Auth Token (optional, will be auto-generated if not provided)
+# redis_auth_token = "your-secure-redis-password-here"
